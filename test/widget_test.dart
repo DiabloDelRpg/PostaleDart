@@ -1,30 +1,26 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:postale_dart/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Muestra el campo de código postal y el botón de búsqueda', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const CodigoPostalApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Buscar Código Postal - Dart'), findsOneWidget);
+    expect(find.text('Escriba el código postal:'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Buscar'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('El campo de texto solo admite dígitos', (WidgetTester tester) async {
+    await tester.pumpWidget(const CodigoPostalApp());
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '12a3b4');
+
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.controller!.text, '1234');
   });
 }

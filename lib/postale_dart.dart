@@ -19,9 +19,10 @@ Future<List<String>> obtenerColonias(String codigo) async {
   final uri = Uri.parse(_apiUrl).replace(queryParameters: {'codigo': codigo});
 
   final client = HttpClient();
+  client.connectionTimeout = const Duration(seconds: 10);
   try {
-    final request = await client.getUrl(uri);
-    final response = await request.close();
+    final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
+    final response = await request.close().timeout(const Duration(seconds: 10));
     final body = await response.transform(utf8.decoder).join();
 
     dynamic data;
@@ -38,7 +39,11 @@ Future<List<String>> obtenerColonias(String codigo) async {
       throw ApiException(response.statusCode, mensaje);
     }
 
-    return (data as List).cast<String>();
+    if (data is! List) {
+      throw ApiException(502, 'Respuesta inesperada del servicio de códigos postales');
+    }
+
+    return data.whereType<String>().toSet().toList();
   } on ApiException {
     rethrow;
   } catch (e, st) {

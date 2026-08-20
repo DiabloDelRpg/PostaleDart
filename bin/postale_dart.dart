@@ -26,6 +26,13 @@ Future<void> _handleRequest(HttpRequest request) async {
     return;
   }
 
+  if (!RegExp(r'^\d{5}$').hasMatch(codigo)) {
+    response.statusCode = HttpStatus.badRequest;
+    response.write(jsonEncode({"error": "El código postal debe tener 5 dígitos"}));
+    await response.close();
+    return;
+  }
+
   try {
     final colonias = await obtenerColonias(codigo);
     response.write(jsonEncode(colonias));
