@@ -1,8 +1,10 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:io' show exit;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:http/http.dart' as http;
 
 void main() {
@@ -16,6 +18,7 @@ class CodigoPostalApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Buscar Código Postal - Dart',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.blue),
       home: const BuscarCodigoPostalPage(),
     );
@@ -45,8 +48,27 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
   }
 
   Future<void> _buscar() async {
+    if (_cargando) return;
+
     final codigo = _codigoController.text.trim();
-    if (codigo.isEmpty) return;
+
+    if (codigo.isEmpty) {
+      setState(() {
+        _error = 'Ingresa un código postal';
+        _colonias = [];
+        _coloniaSeleccionada = null;
+      });
+      return;
+    }
+
+    if (!RegExp(r'^\d{5}$').hasMatch(codigo)) {
+      setState(() {
+        _error = 'El código postal debe tener 5 dígitos';
+        _colonias = [];
+        _coloniaSeleccionada = null;
+      });
+      return;
+    }
 
     setState(() {
       _cargando = true;
@@ -57,7 +79,9 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
 
     try {
       final uri = Uri.parse(_apiUrl).replace(queryParameters: {'codigo': codigo});
-      final response = await http.get(uri);
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+
       final data = jsonDecode(utf8.decode(response.bodyBytes));
 
       if (response.statusCode != 200) {
@@ -68,7 +92,15 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
         return;
       }
 
-      final colonias = (data as List).cast<String>();
+      if (data is! List) {
+        setState(() => _error = 'Respuesta inesperada del servicio de códigos postales');
+        return;
+      }
+
+      // whereType + toSet: descarta entradas no-String/nulas y elimina
+      // duplicados, ya que DropdownButtonFormField truena si dos items
+      // comparten el mismo value.
+      final colonias = data.whereType<String>().toSet().toList();
       setState(() {
         _colonias = colonias;
         _coloniaSeleccionada = colonias.isNotEmpty ? colonias.first : null;
@@ -76,10 +108,14 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
           _error = 'No se encontraron colonias para ese código postal';
         }
       });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() => _error = 'El servicio de códigos postales tardó demasiado en responder');
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'No se pudo conectar con el servicio de códigos postales');
     } finally {
-      setState(() => _cargando = false);
+      if (mounted) setState(() => _cargando = false);
     }
   }
 
@@ -90,18 +126,24 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 12,
               children: [
                 const Text('Escriba el código postal:'),
-                const SizedBox(width: 16),
                 SizedBox(
                   width: 220,
                   child: TextField(
                     controller: _codigoController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(5),
+                    ],
                     onSubmitted: (_) => _buscar(),
                     decoration: const InputDecoration(
                       isDense: true,
@@ -109,7 +151,6 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
                 ElevatedButton(
                   onPressed: _cargando ? null : _buscar,
                   child: _cargando
@@ -120,7 +161,6 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
                         )
                       : const Text('Buscar'),
                 ),
-                const SizedBox(width: 12),
                 SizedBox(
                   width: 260,
                   child: DropdownButtonFormField<String>(
@@ -149,12 +189,14 @@ class _BuscarCodigoPostalPageState extends State<BuscarCodigoPostalPage> {
           ? null
           : Padding(
               padding: const EdgeInsets.all(16),
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: OutlinedButton(
-                  onPressed: () => exit(0),
-                  child: const Text('Salir'),
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => exit(0),
+                    child: const Text('Salir'),
+                  ),
+                ],
               ),
             ),
     );
